@@ -1,0 +1,64 @@
+name: Vegito Pictures Release
+
+permissions:
+  id-token: write
+  contents: write
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  version-changelog:
+    uses: vegito-app/local/.github/workflows/version-changelog.yml@v1.45.0
+    secrets: inherit
+
+  version-metadata:
+    needs: version-changelog
+    uses: vegito-app/local/.github/workflows/version-metadata.yml@v1.45.0
+    with:
+      changelog: ${{ needs.version-changelog.outputs.changelog }}
+      env_bucket_map: |
+        dev: vegito-app-dev-github-actions-ci-artifacts
+      environment: dev
+      version: ${{ needs.version-changelog.outputs.version }}
+    secrets: inherit
+
+  build:
+    name: Build Pictures Images
+    needs: version-changelog
+    uses: vegito-app/local/.github/workflows/build-images.yml@v1.45.0
+    with:
+      env_bucket_map: |
+        dev: vegito-app-dev-github-actions-ci-artifacts
+      environment: dev
+      has_mobile: false
+      images_release_groups: vegito-pictures
+      use_registry_cache: ${{ vars.USE_REGISTRY_CACHE == 'true' }}
+      version: ${{ needs.version-changelog.outputs.version }}
+    secrets: inherit
+
+  release:
+    name: Create Consolidated Release Notes
+    needs: [version-metadata, version-changelog, build]
+    uses: vegito-app/local/.github/workflows/application-release-metadata.yml@v1.45.0
+    with:
+      changelog: ${{ needs.version-changelog.outputs.changelog }}
+      env_bucket_map: |
+        dev: vegito-app-dev-github-actions-ci-artifacts
+      environment: dev
+      version: ${{ needs.version-changelog.outputs.version }}
+    secrets: inherit
+
+  finalize:
+    name: Finalize Release
+    needs: [release, version-changelog]
+    uses: vegito-app/local/.github/workflows/version-finalize.yml@v1.45.0
+    with:
+      changelog: ${{ needs.version-changelog.outputs.changelog }}
+      commit_sha: ${{ needs.version-changelog.outputs.commit_sha }}
+      env_bucket_map: |
+        dev: vegito-app-dev-github-actions-ci-artifacts
+      environment: dev
+      version: ${{ needs.version-changelog.outputs.version }}
+    secrets: inherit

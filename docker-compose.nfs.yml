@@ -1,0 +1,16 @@
+# Compose merges service volumes by container target (/data).
+services:
+  immich-server:
+    volumes:
+      - type: volume
+        source: nas-photos
+        target: /data
+        volume:
+          nocopy: true
+volumes:
+  nas-photos:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: "addr=${NAS_ADDRESS:?Missing NAS_ADDRESS},nfsvers=${NFS_VERSION:-4.1},rw,hard,tcp"
+      device: ":${NAS_EXPORT:?Missing NAS_EXPORT}"

@@ -1,0 +1,5 @@
+; Templates only. Select the actual edge for each DNS view.
+; Optional zone davidberichon.fr.
+; photos    300 IN A <IPV4_INGRESS>
+; Zone vegito.app.
+pictures  300 IN A <IPV4_INGRESS>

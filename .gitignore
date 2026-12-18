@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.containers/
+docker-graphs/
+docker-tags.md
+*.log
+*.sql*
+*.dump
+.DS_Store

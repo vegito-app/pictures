@@ -1,0 +1,6 @@
+# Import into the existing edge. Use only after claiming the first admin account.
+# Use the lab's existing tls directives per host if certificates are managed externally.
+# Optional alias: replace the site address with pictures.vegito.app, photos.davidberichon.fr
+pictures.vegito.app {
+    reverse_proxy http://host-lab.vegito.internal:2283
+}

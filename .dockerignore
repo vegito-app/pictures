@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!LICENSE
+!container-install.sh
+!container-entrypoint.sh
+!container-storage-check.sh
