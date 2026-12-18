@@ -9,7 +9,19 @@ on:
     branches: [main]
 
 jobs:
+  release-baseline:
+    runs-on: self-hosted
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ensure an ancestor tag for the first release
+        run: bash scripts/ensure-release-baseline.sh
+
   version-changelog:
+    needs: release-baseline
     uses: vegito-app/local/.github/workflows/version-changelog.yml@v1.45.0
     secrets: inherit
 

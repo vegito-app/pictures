@@ -1,4 +1,4 @@
-VEGITO_DOCKER_BUILDX_BAKE ?= docker buildx bake --progress=plain -f docker-bake.ci.hcl -f docker-bake.hcl
+VEGITO_DOCKER_BUILDX_BAKE ?= docker buildx bake --progress=plain -f docker-bake.hcl -f docker-bake.ci.hcl
 VEGITO_DOCKER_BAKE_RELEASE_MD ?= docker-bake-release-md
 VEGITO_DOCKER_BAKE_GRAPHS_DIR ?= docker-graphs
 RELEASE_GROUP := $(or $(strip $(LOCAL_DOCKER_BUILDX_RELEASE_IMAGES_GROUPS)),vegito-pictures)

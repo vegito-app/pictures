@@ -6,6 +6,8 @@ services:
     stop_grace_period: 60s
     environment:
       TZ: ${TZ:-Europe/Paris}
+      # Older .env files were exclusively NFS. Never silently change that mode.
+      PHOTO_STORAGE_MODE: ${PHOTO_STORAGE_MODE:-nfs}
       PHOTO_STORAGE_ID: ${PHOTO_STORAGE_ID:?Missing PHOTO_STORAGE_ID}
       DB_HOSTNAME: database
       DB_USERNAME: postgres

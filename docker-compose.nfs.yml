@@ -1,6 +1,8 @@
 # Compose merges service volumes by container target (/data).
 services:
   immich-server:
+    environment:
+      PHOTO_STORAGE_MODE: nfs
     volumes:
       - type: volume
         source: nas-photos

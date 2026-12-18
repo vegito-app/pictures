@@ -12,16 +12,18 @@ check_storage() {
         kind=${line#* - }
         kind=${kind%% *}
     done < "$table"
-    case "$kind" in
-        nfs|nfs4) ;;
-        *) fail "Expected NFS at $root, found ${kind:-no mount}. Refusing local writes." ;;
+    case "${PHOTO_STORAGE_MODE:-nfs}:$kind" in
+        nfs:nfs|nfs:nfs4) ;;
+        # Local Linux file systems and macOS VM file sharing.
+        ssd:ext[234]|ssd:xfs|ssd:btrfs|ssd:zfs|ssd:f2fs|ssd:apfs|ssd:virtiofs|ssd:fuse.grpcfuse|ssd:fuse.osxfs) ;;
+        *) fail "Expected ${PHOTO_STORAGE_MODE:-nfs} at $root, found ${kind:-no mount}. Refusing writes." ;;
     esac
     local marker="$root/.vegito-pictures"
     [[ -f "$marker" && ! -L "$marker" ]] || fail "Missing regular marker $marker"
     id=$(<"$marker")
-    [[ -n ${PHOTO_STORAGE_ID:-} && "$id" == "$PHOTO_STORAGE_ID" ]] || fail "Wrong NAS marker"
-    probe=$(mktemp "$root/.vegito-check.XXXXXXXX") || fail "Cannot write to NAS"
-    rm -- "$probe" || fail "Cannot remove probe on NAS"
+    [[ -n ${PHOTO_STORAGE_ID:-} && "$id" == "$PHOTO_STORAGE_ID" ]] || fail "Wrong storage marker"
+    probe=$(mktemp "$root/.vegito-check.XXXXXXXX") || fail "Cannot write to storage"
+    rm -- "$probe" || fail "Cannot remove probe on storage"
     echo "[vegito-pictures] Verified $kind storage on $root"
 }
 

@@ -17,8 +17,9 @@ include pictures.mk
 
 .PHONY: help test
 help:
-	@echo "Local: make test | images | init | config | pull | check-storage | up | ps | logs | down"
+	@echo "Local: make local | test | images | init | config | pull | check-storage | up | ps | logs | down"
 	@echo "Save DB: make backup-db BACKUP_DIR=/existing/directory"
 	@echo "CI: docker-login docker-buildx-setup images-ci docker-tags-md-ci"
 test:
 	@./tests/check.sh
+	@./tests/release.sh

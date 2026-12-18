@@ -1,6 +1,14 @@
 .PHONY: init install config pull images-pull check-storage up down logs ps backup-db
+STORAGE ?= ssd
+export STORAGE
 init install:
 	@./scripts/install.sh
+
+.PHONY: local
+local: init
+	@$(MAKE) config
+	@$(MAKE) images VERSION=local
+	@$(MAKE) up PICTURES_RELEASE=local
 config:
 	@docker compose config --quiet
 pull images-pull: config

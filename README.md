@@ -1,12 +1,12 @@
 # Vegito Pictures · Immich
 
-Sauvegarder les photos et vidéos des téléphones sur le NAS de Vanves et les consulter depuis un navigateur ou l’application Immich. Le serveur, l’indexation et la base tournent sur **pc-vanves**. Le Synology fournit un partage NFS dédié. Le Mac ne stocke aucune photothèque pour cette installation.
+Sauvegarder les photos et vidéos des téléphones sur le SSD du lab ou sur un partage NFS dédié. Le serveur, l’indexation et la base tournent sur **pc-vanves**. Le Mac ne stocke aucune photothèque pour cette installation.
 
 Ce dépôt installe une instance neuve d’[Immich v4.0.0](https://github.com/immich-app/immich/releases/tag/v4.0.0). Le serveur reprend l’image officielle avec un contrôle du stockage avant chaque démarrage. Les autres services utilisent les images du [Compose amont de cette version](https://github.com/immich-app/immich/blob/v4.0.0/docker/docker-compose.yml).
 
 | Service | Stockage | Accès |
 |---|---|---|
-| immich-server | NAS sur `/data`, cache local sur `/cache` | Port 2283 sur la boucle locale par défaut |
+| immich-server | SSD ou NAS sur `/data`, cache local sur `/cache` | Port 2283 sur la boucle locale par défaut |
 | immich-machine-learning | Modèles en cache local, CPU | Réseau Docker |
 | database | PostgreSQL 19 + VectorChord, volume local `postgres-data` | Réseau interne |
 | redis | Valkey 9, volume local | Réseau interne |
@@ -21,12 +21,24 @@ Utiliser le moteur Docker Linux de pc-vanves, avec Compose v2 récent ou v5, Bas
 docker context show
 docker info --format '{{.Name}} {{.DockerRootDir}}'
 make test
-make init
+make local
 ```
 
-Exécuter les commandes sur le lab. `make init` génère un secret PostgreSQL aléatoire dans `.env` en mode 0600 et préserve tout fichier existant. Garder une copie sécurisée hors du dépôt. Sur un workspace partagé, préférer un clone de déploiement privé local. Ne pas renouveler le secret d’une base existante en régénérant ce fichier.
+**Premier démarrage sur SSD** — dans un clone neuf sur un disque local, `make local` initialise les fichiers, construit l’image maison `vegito-pictures:server-local` avec Bake sur la plateforme courante, contrôle le stockage et démarre Compose. Poursuivre à la section 3 pour créer le compte administrateur. Les lancements suivants peuvent utiliser `make up PICTURES_RELEASE=local` sans reconstruire. L’option `local` choisit l’image et respecte le stockage déjà configuré dans `.env`.
 
-## 2. Déclarer le partage photo
+La photothèque réside dans **`./.containers/data`** sur l’hôte Docker, montée sur `/data`. Bake construit une image réutilisable. Compose détermine le chemin au démarrage. Ni les photos ni `.env` ne sont envoyés à BuildKit ou suivis par Git. Ne pas nettoyer `.containers` comme un cache. PostgreSQL conserve son volume Docker local indépendant. Choisir un clone sur le vrai SSD de l’hôte, et non le workspace distant monté en NFS. Le contrôle vérifie le système de fichiers, pas le type de disque physique.
+
+| Première initialisation | Emplacement des médias |
+|---|---|
+| `make init` ou `make init STORAGE=ssd` | `./.containers/data`, création du marqueur sur un nouveau dossier uniquement |
+| `make init STORAGE=bind` | Partage NFS déjà monté sur `/mnt/immich` par Linux |
+| `make init STORAGE=nfs` | Volume NFS monté par Docker |
+
+L’initialisation génère un secret PostgreSQL aléatoire dans `.env` en mode 0600. Elle préserve un fichier existant, même si on change `STORAGE`. Conserver une copie sécurisée du secret et ne jamais régénérer le fichier pour basculer une base en service. Les anciens `.env` sans `PHOTO_STORAGE_MODE` conservent le contrôle NFS. Pour déplacer une bibliothèque, sauvegarder, arrêter les écritures, copier les médias et fichiers cachés, vérifier les copies puis adapter ensemble le mode, le chemin, le marqueur et `COMPOSE_FILE`. Garder la base associée aux originaux.
+
+## 2. Déclarer le partage photo facultatif
+
+Pour un démarrage directement sur NAS, exécuter `make init STORAGE=bind` ou `make init STORAGE=nfs` **avant** tout `make local`. Dans ces deux modes, vérifier `PHOTO_STORAGE_MODE=nfs` et `PHOTO_STORAGE_ID=vegito-pictures-vanves` dans `.env`.
 
 Dans DSM, créer un dossier partagé réservé à Immich. Accorder l’accès NFS en lecture/écriture au seul hôte Docker et vérifier le chemin d’export, la version NFS et les droits des UID/GID après traduction par le NAS. Le chemin `/volume1/photos` et `nas.vanves` sont des exemples. Vérifier que le volume dispose de place pour les originaux, miniatures, transcodages et sauvegardes. Une bibliothèque existante s’importe séparément.
 
@@ -70,11 +82,11 @@ NFS_VERSION=4.1
 
 Le pilote local Docker monte le partage dans un volume nommé `nas-photos` avec `nocopy`. Le démon doit résoudre le nom du NAS et joindre NFS. Si nécessaire, utiliser son IP privée stable. Les paramètres d’un volume Docker existant persistent après modification du fichier. Pour changer d’export, arrêter les écritures, sauvegarder, vérifier le nouveau partage et utiliser un nouveau nom de volume NFS. Conserver le nom du projet pour retrouver la base.
 
-**Les deux modes exigent du NFS.** Au démarrage, le script vérifie le système de fichiers de `/data`, le marqueur et la création puis la suppression d’un fichier temporaire. Si le NAS devient indisponible après le démarrage, un montage `hard` peut bloquer les accès. Rétablir le réseau et le NAS avant de redémarrer. Ne jamais désactiver les contrôles de montage internes d’Immich.
+**Les deux modes NAS exigent du NFS.** Au démarrage, le script vérifie le système de fichiers de `/data`, le marqueur et la création puis la suppression d’un fichier temporaire. Si le NAS devient indisponible après le démarrage, un montage `hard` peut bloquer les accès. Rétablir le réseau et le NAS avant de redémarrer. Ne jamais désactiver les contrôles de montage internes d’Immich.
 
 ## 3. Premier démarrage privé
 
-Choisir un chemin de livraison.
+Si la pile est déjà lancée via `make local`, passer directement à `make ps` et au contrôle HTTP. Sinon, après initialisation, choisir un chemin de livraison.
 
 - **Avant la première CI**, exécuter `make images VERSION=latest` sur le moteur du lab. Cela charge l’image du serveur pour la plateforme locale. Conserver `PICTURES_RELEASE=latest` et sauter `make pull`. Compose récupère les dépendances manquantes.
 - **Après publication**, fixer `PICTURES_RELEASE` dans `.env` à la version Vegito publiée, par exemple `v0.0.1`. Exécuter `make pull`. Ne pas confondre ce tag avec la version amont d’Immich.
@@ -145,15 +157,15 @@ L’appareil photo natif continue à prendre les clichés. Immich devient la gal
 
 Avant de couper le cloud, contrôler depuis le web le plus ancien cliché, une photo récente, les vidéos longues, les dates, les lieux, les albums et les erreurs d’envoi. Télécharger plusieurs originaux, comparer leur empreinte SHA-256 à celle de la source et vérifier la lecture hors ligne. Les doublons et Live Photos peuvent modifier les compteurs.
 
-Le NAS est le stockage principal. Prévoir une deuxième copie indépendante et une copie hors site, par exemple sur le NAS PDC via une sauvegarde chiffrée et versionnée. Protéger ensemble **le contenu complet de `/data` et la base PostgreSQL**. Conserver la version du dépôt, les références des images et le secret dans un coffre distinct.
+Le SSD ou le NAS est le stockage principal. Prévoir une deuxième copie indépendante et une copie hors site, par exemple sur le NAS PDC via une sauvegarde chiffrée et versionnée. Protéger ensemble **le contenu complet de `/data` et la base PostgreSQL**. Conserver la version du dépôt, les références des images et le secret dans un coffre distinct.
 
 Exemple de fenêtre de maintenance, avec un répertoire de sauvegarde préexistant et vérifié sur un autre support :
 
 ```bash
 docker compose stop immich-server
 make backup-db BACKUP_DIR=/mnt/backup-immich
-# Prendre maintenant un snapshot du partage photo dans DSM si disponible,
-# ou terminer sa copie complète, fichiers cachés compris.
+# Copier .containers/data ou prendre un snapshot du partage NAS,
+# fichiers cachés compris, avant de rétablir les écritures.
 make up
 ```
 
@@ -161,18 +173,19 @@ Le script produit un dump SQL compressé, vérifie le flux gzip et refuse d’é
 
 **Exercice de restauration** sur un hôte ou projet isolé, jamais sur la base de production :
 
-1. Utiliser les mêmes versions, un autre nom de projet, un port distinct et un clone NFS de la sauvegarde des médias. Changer le marqueur et la valeur `PHOTO_STORAGE_ID` du clone. Vérifier les chemins et les volumes.
+1. Utiliser les mêmes versions, un autre nom de projet, un port distinct et une copie isolée de la sauvegarde des médias sur SSD ou NFS. Changer le marqueur et la valeur `PHOTO_STORAGE_ID` du clone. Vérifier les chemins et les volumes.
 2. Sur un nouveau volume PostgreSQL vide, démarrer uniquement `docker compose up -d --wait database`. Avant le premier démarrage du serveur, suivre la [procédure SQL de restauration de la version installée](https://docs.immich.app/administration/backup-and-restore/), avec `docker compose exec -T database`, utilisateur `postgres` et base `immich`. Utiliser le dump correspondant au snapshot et le traitement de `search_path` indiqué par la documentation.
 3. Exécuter `make up`, vérifier les comptes, les albums et les originaux téléchargés. Consigner la date du test avant toute réduction des anciennes sauvegardes.
 
 ## 7. Build DockerSphere et CI
 
-Le workflow [application-main-release.yml](.github/workflows/application-main-release.yml) reprend les cinq jobs des dépôts Android et AI Nestor. Un push sur `main` appelle les workflows de `vegito-app/local@v1.45.0`. Après `version-changelog`, les jobs `version-metadata` et `build` s’exécutent en parallèle. `release` consolide les résultats puis `finalize` termine la version. Aucun déploiement automatique du lab.
+Le workflow [application-main-release.yml](.github/workflows/application-main-release.yml) reprend les cinq jobs des dépôts Android et AI Nestor. En amont, `release-baseline` vérifie la présence d’un tag de version dans l’historique. Sur un dépôt sans version, il crée uniquement le tag léger `v0.0.0` sur le commit racine. Cela permet à `git describe --tags --abbrev=0 HEAD^` de trouver un prédécesseur dès la première publication. Ce tag technique ne publie aucune image. Un push sur `main` appelle les workflows de `vegito-app/local@v1.45.0`. Après `version-changelog`, les jobs `version-metadata` et `build` s’exécutent en parallèle. `release` consolide les résultats puis `finalize` termine la version. Aucun déploiement automatique du lab.
 
 Configurer les droits du dépôt sur les workflows partagés, le runner et ses outils DockerSphere, l’environnement `dev`, l’identité GCP/WIF, le bucket `vegito-app-dev-github-actions-ci-artifacts` et les identifiants de registry comme pour Android. Le runner doit disposer de `docker-registry-login` et `docker-buildx-setup`. Le répertoire des outils est surchargeable via `VEGITO_DOCKER_HELPER_INSTALL_DIR`.
 
 ```bash
 make test
+docker buildx bake -f docker-bake.hcl --print
 make plan-ci VERSION=v0.0.1
 make docker-tags-md-ci VERSION=v0.0.1
 ```
